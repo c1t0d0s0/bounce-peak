@@ -30,6 +30,8 @@ var _result_time: Label
 var _result_info: Label
 var _toast_tween: Tween
 var _center_tween: Tween
+var _touch: TouchControls
+var _title_gap: Control
 
 
 static func fmt(t: float) -> String:
@@ -39,7 +41,9 @@ static func fmt(t: float) -> String:
 	return "%d:%02d.%02d" % [cs / 6000, cs / 100 % 60, cs % 100]
 
 
-static func japanese_font() -> SystemFont:
+static func japanese_font() -> Font:
+	if Quality.is_web(): # ブラウザでは OS のフォントを使えない
+		return load("res://assets/fonts/NotoSansJP-Bold-subset.otf")
 	var f := SystemFont.new()
 	f.font_names = PackedStringArray(["Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", "sans-serif"])
 	f.font_weight = 600
@@ -62,7 +66,7 @@ func _ready() -> void:
 	var tb := _column(_title)
 	_label(tb, "BOUNCE PEAK", 76)
 	_label(tb, "銀の玉を転がして、麓の村のゴールを目指そう", 24)
-	_gap(tb, 300) # ボールが見えるよう空ける
+	_title_gap = _gap(tb, 300) # ボールが見えるよう空ける
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -71,12 +75,12 @@ func _ready() -> void:
 	tb.add_child(grid)
 	for n in range(1, Stages.COUNT + 1):
 		var sb := _button(grid, str(n), func() -> void: stage_pressed.emit(n))
-		sb.custom_minimum_size = Vector2(104, 50)
+		sb.custom_minimum_size = Vector2(122, 72) if Quality.is_phone() else Vector2(104, 50)
 		sb.focus_entered.connect(_describe.bind(n))
 		sb.mouse_entered.connect(_describe.bind(n))
 		_stage_buttons.append(sb)
 	_title_info = _label(tb, "", 22)
-	_label(tb, "← → 左右に移動　　スペース ジャンプ　　↑ 加速　　↓ ブレーキ\nR チェックポイントに戻る　　Esc ポーズ", 18)
+	_label(tb, "番号をタップすると始まります\n画面の左側に親指を置き、左右に動かして移動\n右下のボタンでジャンプ・加速・ブレーキ" if Quality.is_phone() else "← → 左右に移動　　スペース ジャンプ　　↑ 加速　　↓ ブレーキ\nR チェックポイントに戻る　　Esc ポーズ", 18)
 
 	_pause = _screen(root, 0.45)
 	var pb := _column(_pause)
@@ -101,6 +105,17 @@ func _ready() -> void:
 	_loading_label = _label(_column(_loading), "", 28)
 	for s: Control in [_title, _pause, _result, _loading]:
 		s.hide()
+	if Quality.is_phone():
+		root.resized.connect(_layout)
+		_layout()
+
+
+## 持ち替えに合わせ、縦長では上の進み具合の棒を縮め、タイトルの間隔を広げる
+func _layout() -> void:
+	var tall := Quality.is_portrait()
+	var w := 125.0 if tall else 190.0
+	_offsets(_bar, -w, 30, w, 38)
+	_title_gap.custom_minimum_size.y = 380.0 if tall else 200.0
 
 
 func _build_play(root: Control) -> void:
@@ -144,6 +159,13 @@ func _build_play(root: Control) -> void:
 	_toast.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_offsets(_toast, 0, 112, 0, 152)
 	_toast.modulate.a = 0.0
+	if Quality.is_phone():
+		_touch = TouchControls.new()
+		_play.add_child(_touch)
+		_speed.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		_speed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_offsets(_speed, -160, 70, 160, 122)
+		_offsets(_toast, 0, 132, 0, 172)
 	_play.hide()
 
 
@@ -172,7 +194,7 @@ func _label(parent: Control, text: String, size: int) -> Label:
 func _button(parent: Control, text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(300, 52)
+	b.custom_minimum_size = Vector2(340, 80) if Quality.is_phone() else Vector2(300, 52)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for s: Array in [["normal", Color(0.07, 0.10, 0.13, 0.72)], ["hover", Color(0.15, 0.22, 0.28, 0.85)], ["pressed", Color(0.04, 0.06, 0.08, 0.9)], ["disabled", Color(0.07, 0.10, 0.13, 0.35)]]:
 		var sb := StyleBoxFlat.new()
@@ -216,10 +238,11 @@ func _column(parent: Control) -> VBoxContainer:
 	return v
 
 
-func _gap(parent: Control, h: float) -> void:
+func _gap(parent: Control, h: float) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size.y = h
 	parent.add_child(c)
+	return c
 
 
 var _best_times := {}
@@ -270,6 +293,8 @@ func show_play(stage: int, best: float) -> void:
 
 
 func show_pause(on: bool) -> void:
+	if _touch:
+		_touch.visible = not on
 	if on:
 		_open(_pause)
 	else:

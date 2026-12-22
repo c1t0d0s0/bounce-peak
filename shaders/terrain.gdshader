@@ -1,22 +1,39 @@
 shader_type spatial;
 // UV2.x = その地点の道の半幅, UV2.y = 1 なら橋の下で道なし
 // UV.x = 道の中心からの距離, UV.y = スタートからの距離
+// WebGL 2 で使える画像は 16 枚まで (影や空の分も含む)。Web 版は質感の画像を定数にし、法線を共用する
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+#define LITE
+#endif
 uniform sampler2D grass_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D grass_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D grass_arm : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D forest_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D forest_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D forest_arm : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D dirt_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D dirt_arm : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D rock_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D rock_arm : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D asphalt_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
+#ifndef LITE
+uniform sampler2D grass_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_arm : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform sampler2D forest_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D forest_arm : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform sampler2D dirt_arm : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_arm : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D asphalt_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D asphalt_arm : hint_default_white, filter_linear_mipmap, repeat_enable;
-uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
+#define ARM(tex, uv, lite) texture(tex, uv).rgb
+#define NOR(tex, uv) texture(tex, uv).rgb
+#else
+#define ARM(tex, uv, lite) lite
+// 質感画像の平均値 (陰り, 粗さ, 金属度)
+#define LITE_GRASS vec3(0.74, 0.69, 0.0)
+#define LITE_FOREST vec3(0.89, 0.87, 0.0)
+#define LITE_DIRT vec3(0.86, 0.90, 0.0)
+#define LITE_ROCK vec3(0.97, 0.84, 0.0)
+#define LITE_ASPHALT vec3(0.72, 0.77, 0.0)
+#define NOR(tex, uv) texture(dirt_nor, uv).rgb
+#endif
 uniform vec3 grass_tint = vec3(1.0);
 uniform float snow_to = -9999.0;
 uniform float asphalt_from = 700.0;
@@ -55,11 +72,11 @@ void fragment() {
 	float gl = dot(g, vec3(0.3, 0.6, 0.1));
 	vec3 green = gl * mix(vec3(0.72, 0.86, 0.20), vec3(0.42, 0.74, 0.15), smoothstep(0.35, 0.65, m2));
 	g = mix(g * 0.6, green, 0.82) * mix(0.62, 1.05, m1) * grass_tint;
-	vec3 g_n = texture(grass_nor, uv).rgb;
-	vec3 g_a = texture(grass_arm, uv).rgb;
+	vec3 g_n = NOR(grass_nor, uv);
+	vec3 g_a = ARM(grass_arm, uv, LITE_GRASS);
 	vec3 f = mix(texture(forest_diff, uv).rgb, texture(forest_diff, uv2).rgb, far_mix);
-	vec3 f_n = texture(forest_nor, uv).rgb;
-	vec3 f_a = texture(forest_arm, uv).rgb;
+	vec3 f_n = NOR(forest_nor, uv);
+	vec3 f_a = ARM(forest_arm, uv, LITE_FOREST);
 	float forest_zone = smoothstep(forest_from - 40.0, forest_from + 30.0, d) * (1.0 - smoothstep(goal - 220.0, goal - 120.0, d));
 	float fw = smoothstep(0.45, 0.6, m2 * 0.6 + m3 * 0.4 + forest_zone * 0.13 - 0.04) * (1.0 - smoothstep(90.0, 250.0, l) * 0.8);
 	fw *= mix(0.35, 1.0, forest_zone);
@@ -83,7 +100,7 @@ void fragment() {
 	dt *= 1.0 - 0.2 * rut;
 	alb = mix(alb, dt, dw);
 	nt = mix(nt, texture(dirt_nor, duv).rgb, dw);
-	arm = mix(arm, texture(dirt_arm, duv).rgb, dw);
+	arm = mix(arm, ARM(dirt_arm, duv, LITE_DIRT), dw);
 
 	// 岩肌 (急斜面はトライプラナー)
 	float steep = smoothstep(0.80, 0.66, n.y + (m3 - 0.5) * 0.14);
@@ -101,7 +118,7 @@ void fragment() {
 		float blot = texture(macro_noise, vec2((wp.x - wp.z) * 0.03, wp.y * 0.05)).r;
 		ra *= mix(0.72, 1.18, smoothstep(0.3, 0.7, strata)) * mix(0.65, 1.25, smoothstep(0.3, 0.7, blot));
 		ra = mix(vec3(dot(ra, vec3(0.3, 0.6, 0.1))), ra, 0.35) * 1.7;
-		vec3 rr = texture(rock_arm, rp.xz).rgb;
+		vec3 rr = ARM(rock_arm, rp.xz, LITE_ROCK);
 		alb = mix(alb, ra, steep);
 		nt = mix(nt, rn, steep);
 		arm = mix(arm, rr, steep);
@@ -120,8 +137,8 @@ void fragment() {
 		float centre = (1.0 - smoothstep(0.07, 0.07 + fwl, l)) * step(0.45, fract(d / 9.0));
 		as = mix(as, vec3(0.78), max(side_line, centre) * mix(0.55, 0.95, wear));
 		alb = mix(alb, as, aw);
-		nt = mix(nt, texture(asphalt_nor, auv).rgb, aw);
-		arm = mix(arm, texture(asphalt_arm, auv).rgb, aw);
+		nt = mix(nt, NOR(asphalt_nor, auv), aw);
+		arm = mix(arm, ARM(asphalt_arm, auv, LITE_ASPHALT), aw);
 	}
 
 	// 雪。道の上は踏み固められて少し暗く、わだちから土がのぞく

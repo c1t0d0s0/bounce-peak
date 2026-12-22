@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="description" content="山頂から銀色のボールを転がして麓のゴールを目指すゲーム">
+<meta name="theme-color" content="#0b1a24">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bounce Peak">
+<title>$GODOT_PROJECT_NAME</title>
+<style>
+html, body {
+	margin: 0;
+	height: 100%;
+	overflow: hidden;
+	overscroll-behavior: none;
+	position: fixed;
+	inset: 0;
+	background: #0b1a24;
+	color: #fff;
+	font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+	touch-action: none;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+}
+#canvas { display: block; outline: none; touch-action: none; }
+.cover {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 20px;
+	padding: 24px;
+	text-align: center;
+	line-height: 1.7;
+	background: #0b1a24;
+}
+.cover h1 { margin: 0; font-size: clamp(32px, 8vmin, 64px); letter-spacing: 0.04em; }
+.cover p { margin: 0; white-space: pre-line; }
+.cover progress { width: min(60vw, 360px); height: 8px; accent-color: #fff; }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="status" class="cover">
+	<h1>BOUNCE PEAK</h1>
+	<progress id="progress"></progress>
+	<p id="message" role="status">読み込んでいます…</p>
+</div>
+<noscript>JavaScript を有効にしてください。</noscript>
+<script src="$GODOT_URL"></script>
+<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+(function () {
+	const status = document.getElementById('status');
+	const progress = document.getElementById('progress');
+	const message = document.getElementById('message');
+
+	// ピンチや二度押しでページが拡大されるのを防ぐ
+	for (const type of ['gesturestart', 'dblclick', 'contextmenu']) {
+		document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+	}
+
+	function fail(err) {
+		console.error(err);
+		progress.remove();
+		message.textContent = '起動できませんでした。ブラウザを新しくするか、ページを読み込み直してください。\n' + (err && err.message ? err.message : err);
+	}
+
+	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+	if (missing.length) {
+		fail('このブラウザにない機能: ' + missing.join(', '));
+		return;
+	}
+	new Engine(GODOT_CONFIG).startGame({
+		onProgress(current, total) {
+			if (current > 0 && total > 0) {
+				progress.max = total;
+				progress.value = current;
+				message.textContent = current < total
+					? '読み込んでいます… ' + Math.floor(current / total * 100) + '%'
+					: '準備しています…';
+			}
+		},
+	}).then(() => status.remove(), fail);
+}());
+</script>
+</body>
+</html>

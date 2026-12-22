@@ -6,7 +6,7 @@ signal fell(reason: String, d: float, l: float) # 開発用の記録
 
 enum State {LOADING, TITLE, COUNTDOWN, PLAY, RESPAWN, GOAL}
 
-const PROBE_INTERVAL := 8
+const PIXELS := 1600.0 * 900.0 # 3D を描く画素数の上限
 
 var state := State.LOADING
 var ball: Ball
@@ -27,6 +27,11 @@ var _run := 0 # やり直しで古い await を無効にする番号
 var _stuck := 0.0
 var _level: Node3D
 var _probe_frame := 0
+var _probe_interval: int = Quality.pick(8, 12, 30)
+var _res := 1.0 # 重いときに下げる内部解像度の倍率
+var _perf_t := 0.0
+var _perf_n := 0
+var _perf_last := 0.0 # 解像度を下げる前の fps
 var _effects: Effects
 var _section := -1 # 最後に案内した区間
 var _lift := -1.0 # ジャンプ台から飛び出した位置
@@ -42,6 +47,8 @@ func _ready() -> void:
 	hud.stage_pressed.connect(play_stage)
 	hud.resume_pressed.connect(_set_pause.bind(false))
 	hud.title_pressed.connect(to_title)
+	if Quality.is_web():
+		_setup_web()
 	get_window().size_changed.connect(_fit_resolution)
 	_fit_resolution()
 	_load_progress()
@@ -113,6 +120,8 @@ func _build_stage(n: int) -> void:
 		$World.add_child(cam)
 		cam.make_current()
 	print_verbose("stage %d built in %d ms" % [n, Time.get_ticks_msec() - t0])
+	if Quality.is_web():
+		_probe_frame = 0 # 新しい景色をすぐに映す
 	hud.hide_loading()
 
 
@@ -129,9 +138,57 @@ func play_stage(n: int) -> void:
 func _fit_resolution() -> void:
 	var vp := get_viewport()
 	var px := Vector2(get_window().size)
-	var s := minf(1.0, sqrt(1600.0 * 900.0 / maxf(px.x * px.y, 1.0)))
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if s < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = s
+	var limit: float = PIXELS * Quality.pick(1.0, 1.0, 0.65)
+	var s := minf(1.0, sqrt(limit / maxf(px.x * px.y, 1.0)))
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if s < 0.99 and not Quality.is_web() else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = s * _res
+	if Quality.is_phone():
+		# 縦に持ったときは縦長の画面を基準にして、文字とボタンの大きさを保つ
+		var base := Vector2i(720, 1280) if Quality.is_portrait() else Vector2i(1280, 720)
+		if get_window().content_scale_size != base:
+			get_window().content_scale_size = base
+
+
+func _setup_web() -> void:
+	RenderingServer.directional_shadow_atlas_set_size(Quality.pick(4096, 2048, 1024), true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(Quality.pick(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_HARD))
+	get_viewport().msaa_3d = Viewport.MSAA_2X
+
+
+## ブラウザのタブや窓から離れたら止める
+func _notification(what: int) -> void:
+	if Quality.is_web() and what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		_auto_pause()
+
+
+func _auto_pause() -> void:
+	if state in [State.COUNTDOWN, State.PLAY, State.RESPAWN] and not get_tree().paused:
+		_set_pause(true)
+
+
+## Web 版: 遅いときは 3D の内部解像度を段階的に下げる。下げても速くならなければ元に戻す
+func _tune(dt: float) -> void:
+	if state != State.PLAY or get_tree().paused or dt > 0.25:
+		_perf_t = 0.0
+		_perf_n = 0
+		return
+	_perf_t += dt
+	_perf_n += 1
+	if _perf_t < 2.0 or _perf_last == INF:
+		return
+	var fps := _perf_n / _perf_t
+	_perf_t = 0.0
+	_perf_n = 0
+	if _perf_last > 0.0 and fps < _perf_last * 1.05:
+		_res = minf(_res / 0.85, 1.0)
+		_perf_last = INF # 画素数が原因ではないので、これ以上は試さない
+	elif fps < 52.0 and _res > 0.55:
+		_perf_last = fps
+		_res *= 0.85
+	else:
+		_perf_last = 0.0
+		return
+	_fit_resolution()
 
 
 func to_title() -> void:
@@ -215,11 +272,15 @@ func _on_hit(strength: float) -> void:
 func _process(dt: float) -> void:
 	if state == State.LOADING:
 		return
+	if Quality.is_web():
+		_tune(dt)
 	# 反射は 6 面の撮影が終わる間隔で更新し、毎フレームの負荷を抑える
 	_probe_frame += 1
-	if _probe_frame % PROBE_INTERVAL == 0:
-		var lead := ball.linear_velocity * dt * PROBE_INTERVAL * 0.5
-		var nudge := 0.01 * (_probe_frame / PROBE_INTERVAL % 2)
+	# Web 版は景色を作った直後だけ間隔を詰め、映り込みが黒い時間を短くする
+	var every := mini(_probe_interval, 12) if _probe_frame < 120 else _probe_interval
+	if _probe_frame % every == 0:
+		var lead := ball.linear_velocity * dt * every * 0.5
+		var nudge := 0.01 * (_probe_frame / every % 2)
 		env.probe.global_position = ball.global_position + lead + Vector3.UP * (0.3 + nudge)
 	var paused := get_tree().paused
 	sound.rolling(0.0 if paused else ball.linear_velocity.length(), ball.grounded and not paused, _surface(), dt)
@@ -288,7 +349,7 @@ func _physics_process(dt: float) -> void:
 	_stuck = _stuck + dt if speed < 0.6 else 0.0
 	if _stuck > 3.0:
 		_stuck = 0.0
-		hud.toast("R キーでチェックポイントに戻れます")
+		hud.toast("「戻る」でチェックポイントに戻れます" if Quality.is_phone() else "R キーでチェックポイントに戻れます")
 
 
 func _respawn(message: String) -> void:

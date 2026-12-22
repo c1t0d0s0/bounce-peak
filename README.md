@@ -2,6 +2,15 @@
 
 山頂から銀色の金属ボールを転がし、岩や倒木を避けたり跳び越えたりしながら、麓の村のゴールを目指す 3D ゲームです。Godot 4.8 で作っています。
 
+## Web 版
+
+PC とスマホのブラウザで遊べます。公開先は GitHub Pages で、URL は `https://<GitHub のユーザー名>.github.io/bounce-peak/` です。main に push すると `.github/workflows/pages.yml` がビルドして公開します。
+
+- スマホとタブレットは縦向きで遊びます(横向きでも遊べます)。画面の左側に親指を置いて左右に動かすと、動かした量だけ曲がります。右下のボタンでジャンプ・加速・ブレーキ、右上でポーズと「戻る」です。
+- 描画は Mac 版より軽くしています。スマホの基準機は iPhone 18 Pro です。Android は実機で確かめていません。
+- 重いときは 3D の解像度を自動で下げます。URL の末尾に `?quality=pc` か `?quality=phone` を付けると、画質と操作を手動で選べます。
+- 記録はブラウザごとに保存されます。
+
 ## 遊び方
 
 Godot でこのフォルダの `project.godot` を開き、F5 で実行します。ターミナルからも起動できます。
@@ -73,6 +82,8 @@ Godot でこのフォルダの `project.godot` を開き、F5 で実行します
 
 `--stage 7 --autopilot` のようにステージを指定できます。`--info` は全ステージの難易度の数値を一覧表示します。
 
+Mac の上で Web 版の画質を試すには、`--rendering-method gl_compatibility -- --quality phone`(または `pc`)を付けて起動します。
+
 素材の出典は `assets/CREDITS.md` を見てください。
 
 アイコンは `tools/make_icon.gd` で描いています。描き直すときは次を実行します。
@@ -80,6 +91,19 @@ Godot でこのフォルダの `project.godot` を開き、F5 で実行します
 ```bash
 /Applications/Godot.app/Contents/MacOS/Godot --path . -s tools/make_icon.gd
 ```
+
+## Web 版のビルド
+
+Godot 4.8 の Web 用エクスポートテンプレート(`web_nothreads_release.zip`)が必要です。
+
+```bash
+tools/build_web.sh
+/usr/bin/python3 -m http.server 8000 --directory build/web
+```
+
+`http://localhost:8000/` を開きます。同じ Wi-Fi のスマホからは `http://<Mac の IP アドレス>:8000/` で開けます。
+
+元の素材は変えず、`build/web_src` の複製で画像を縮小します。画面の文言に新しい文字を足したら `tools/make_font.sh` を実行してください(足りないと `--checks` が FAIL になります)。環境ごとの描画量は、`Quality.pick(Mac 版, Web の PC, Web のスマホ)` と書いてある所で調整します。
 
 ## Mac 用アプリのビルド
 

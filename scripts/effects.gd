@@ -55,7 +55,7 @@ func setup(theme: Dictionary) -> void:
 func _emitter(pm: ParticleProcessMaterial, amount: int, life: float, size: float, color: Color) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.process_material = pm
-	p.amount = amount
+	p.amount = int(amount * Quality.pick(1.0, 0.7, 0.35))
 	p.lifetime = life
 	p.local_coords = false
 	p.visibility_aabb = AABB(Vector3(-80, -60, -80), Vector3(160, 120, 160))

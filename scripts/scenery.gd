@@ -59,6 +59,11 @@ func _trees() -> void:
 	var scale_n := (Course.goal + 360.0) / 1540.0
 	var cells := {}
 	var far_cells := {}
+	# Web 版で残す割合 (10 本あたり)。ぶつかる木はどの版でも同じ位置にすべて置く
+	var near_keep: int = Quality.pick(10, 8, 5)
+	var far_keep: int = Quality.pick(10, 7, 4)
+	var near_lod: float = Quality.pick(48.0, 30.0, 16.0)
+	var far_lod: float = Quality.pick(140.0, 90.0, 55.0)
 	# 近〜中景
 	for i in int(15000 * scale_n):
 		var d := _rng.randf_range(-60.0, Course.goal + 300.0)
@@ -70,7 +75,7 @@ func _trees() -> void:
 		dens *= smoothstep(-0.35, 0.25, _patch.get_noise_2d(l, d))
 		if _rng.randf() > dens or Course.near_gap(d, 3.0) and absf(l) < 36.0:
 			continue
-		_put_tree(l, d, cells, specs.size(), 40.0)
+		_put_tree(l, d, cells, specs.size(), 40.0, i % 10 < near_keep)
 	# 遠景の森
 	for i in int(16000 * scale_n):
 		var d := _rng.randf_range(-250.0, Course.goal + 1120.0)
@@ -79,15 +84,15 @@ func _trees() -> void:
 			l = _rng.randf_range(-900.0, 900.0)
 		if _rng.randf() > smoothstep(-0.12, 0.2, _patch.get_noise_2d(l * 0.35, d * 0.35)):
 			continue
-		_put_tree(l, d, far_cells, specs.size(), 200.0)
+		_put_tree(l, d, far_cells, specs.size(), 200.0, i % 10 < far_keep)
 	for key: Vector3i in cells:
 		var xf: Array = cells[key]
 		var set_: Array = lods[key.z]
-		_multimesh(set_[0], xf, 0.0, 48.0, false, LAYER_DETAIL)
-		_multimesh(set_[1], xf, 48.0, 140.0, false, LAYER_DETAIL)
-		_multimesh(set_[2], xf, 140.0, 0.0, false, LAYER_DETAIL)
+		_multimesh(set_[0], xf, 0.0, near_lod, false, LAYER_DETAIL)
+		_multimesh(set_[1], xf, near_lod, far_lod, false, LAYER_DETAIL)
+		_multimesh(set_[2], xf, far_lod, 0.0, false, LAYER_DETAIL)
 		# 影は一段粗いメッシュで代用し、ボールへの映り込みには遠景用メッシュを使う
-		for s: Array in [[set_[1], 0.0, 48.0], [set_[2], 48.0, 140.0]]:
+		for s: Array in [[set_[1], 0.0, near_lod], [set_[2], near_lod, far_lod]]:
 			var sh := _multimesh(s[0], xf, s[1], s[2], true, LAYER_DETAIL)
 			sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		_multimesh(set_[2], xf, 0.0, 130.0, false, LAYER_PROBE)
@@ -102,7 +107,7 @@ func _season(mat: Material, color: Color) -> void:
 		mat.set_shader_parameter("snow_to", Course.snow_to)
 
 
-func _put_tree(l: float, d: float, cells: Dictionary, kinds: int, cell: float) -> void:
+func _put_tree(l: float, d: float, cells: Dictionary, kinds: int, cell: float, keep: bool) -> void:
 	if absf(l) < Course.width_at(d) + 3.4:
 		return
 	var p := Course.point(d, l)
@@ -113,10 +118,13 @@ func _put_tree(l: float, d: float, cells: Dictionary, kinds: int, cell: float) -
 		s *= 0.75
 	var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.9, 1.15), s))
 	var key := Vector3i(floori(p.x / cell), floori(p.z / cell), _rng.randi() % kinds)
+	var solid := absf(l) < TREE_COLLIDE and d > -20.0 and d < Course.road_end
+	if not keep and not solid:
+		return
 	if not cells.has(key):
 		cells[key] = []
 	cells[key].append(Transform3D(b, p))
-	if absf(l) < TREE_COLLIDE and d > -20.0 and d < Course.road_end:
+	if solid:
 		var cs := CollisionShape3D.new()
 		var sh := CylinderShape3D.new()
 		sh.radius = 0.3 * s
@@ -212,7 +220,7 @@ func _grass() -> void:
 	var cell := 18.0
 	for ci in range(-2, ceili((Course.goal + 134.0) / cell)):
 		var buckets := {}
-		for i in 4200:
+		for i: int in Quality.pick(4200, 1900, 800):
 			var d := (ci + _rng.randf()) * cell
 			var u := _rng.randf()
 			var l := (Course.width_at(d) + 0.2 + 33.0 * pow(u, 1.4)) * (1.0 if _rng.randf() < 0.5 else -1.0)
@@ -231,7 +239,7 @@ func _grass() -> void:
 				continue
 			var r := _rng.randf()
 			var kind := 0 if r < 0.5 else (1 if r < 0.9 else 2 + _rng.randi() % 3)
-			var s := _rng.randf_range(0.7, 1.25) * (1.0 if kind < 2 else 1.9)
+			var s: float = _rng.randf_range(0.7, 1.25) * (1.0 if kind < 2 else 1.9) * Quality.pick(1.0, 1.15, 1.35)
 			if absf(l) < Course.width_at(d) + 1.6:
 				s *= 0.6
 			var b := _align(nn, 0.6) * Basis(Vector3.UP, _rng.randf() * TAU)
@@ -240,7 +248,7 @@ func _grass() -> void:
 				buckets[key] = []
 			buckets[key].append(Transform3D(b.scaled(Vector3.ONE * s), p))
 		for key: Vector2i in buckets:
-			_multimesh(tufts[key.x], buckets[key], 0.0, 70.0 if key.x < 2 else 40.0, false, LAYER_GRASS)
+			_multimesh(tufts[key.x], buckets[key], 0.0, (70.0 if key.x < 2 else 40.0) * Quality.pick(1.0, 0.8, 0.55), false, LAYER_GRASS)
 
 
 func _align(n: Vector3, amount: float) -> Basis:
@@ -276,7 +284,7 @@ func _undergrowth() -> void:
 		for k in kinds.size():
 			var spec: Array = kinds[k]
 			var xf := []
-			for i: int in spec[2]:
+			for i in ceili(spec[2] * Quality.pick(1.0, 0.7, 0.4)):
 				var d := (ci + _rng.randf()) * cell
 				var l := (Course.width_at(d) + 1.6 + 30.0 * pow(_rng.randf(), 1.3)) * (1.0 if _rng.randf() < 0.5 else -1.0)
 				if spec[3] and (d < Course.forest_from - 30.0 or d > Course.goal - 180.0):

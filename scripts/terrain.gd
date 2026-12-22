@@ -113,6 +113,8 @@ func _material() -> ShaderMaterial:
 		"rock": "rock_face", "asphalt": "asphalt_02"}
 	for k: String in sets:
 		for s: String in ["diff", "nor", "arm"]:
+			if Quality.is_web() and not (s == "diff" or s == "nor" and k in ["dirt", "rock"]):
+				continue # Web 版のシェーダーは使わず、書き出しにも含めない
 			m.set_shader_parameter("%s_%s" % [k, s], load("res://assets/textures/%s_%s.jpg" % [sets[k], s]))
 	var n := FastNoiseLite.new()
 	n.frequency = 0.012

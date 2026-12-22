@@ -335,8 +335,77 @@ func _air() -> float:
 	return p.y - Course.height_at(p.x, p.z) - Ball.RADIUS
 
 
+## Web 版に同梱するフォントに、画面に出す文字がそろっているか
+func _check_font() -> void:
+	var font: FontFile = load("res://assets/fonts/NotoSansJP-Bold-subset.otf")
+	var comment := RegEx.create_from_string("#.*")
+	var missing := {}
+	for f: String in ["hud", "game", "stages", "touch_controls"]:
+		var text := comment.sub(FileAccess.get_file_as_string("res://scripts/%s.gd" % f), "", true)
+		for i in text.length():
+			if text.unicode_at(i) >= 32 and not font.has_char(text.unicode_at(i)):
+				missing[text[i]] = true
+	_expect("Web 用フォントに全文字がある %s" % "".join(missing.keys()), missing.is_empty())
+
+
+func _touch(finger: int, p: Vector2, pressed: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = finger
+	e.position = p
+	e.pressed = pressed
+	Input.parse_input_event(e)
+
+
+func _frames_pass(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _drag(finger: int, p: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = finger
+	e.position = p
+	Input.parse_input_event(e)
+
+
+## スマホ用の操作: 左のスティックと右のボタンの同時操作、切り返し、隠したときの解放
+func _check_touch() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var pad := TouchControls.new()
+	layer.add_child(pad)
+	await _frames_pass(3)
+	var to_screen := pad.get_viewport().get_screen_transform()
+	var at := pad.stick_rest() + Vector2(30, -40) # 置いた所が中心になる
+	var reach := TouchControls.REACH
+	_touch(0, to_screen * at, true)
+	_touch(1, to_screen * pad.center(1), true)
+	await _frames_pass(3)
+	_expect("タッチ: 親指を置いただけでは曲がらず、加速は同時に押せる", Input.get_axis("move_left", "move_right") == 0.0 and Input.is_action_pressed("accelerate"))
+	_drag(0, to_screen * (at + Vector2(reach * 0.5, 0)))
+	await _frames_pass(3)
+	var half := Input.get_axis("move_left", "move_right")
+	_drag(0, to_screen * (at + Vector2(reach * 3.0, 50)))
+	await _frames_pass(3)
+	var full := Input.get_axis("move_left", "move_right")
+	_expect("タッチ: 動かした量だけ右に曲がる (半分 %.2f, 端 %.2f)" % [half, full], half > 0.3 and half < 0.7 and is_equal_approx(full, 1.0))
+	_drag(0, to_screen * (at + Vector2(reach * 1.5, 50)))
+	await _frames_pass(3)
+	var back := Input.get_axis("move_left", "move_right")
+	_expect("タッチ: 端を越えた所からでもすぐ左に切り返せる (%.2f)" % back, back < -0.3)
+	_touch(1, to_screen * pad.center(1), false)
+	await _frames_pass(3)
+	_expect("タッチ: 加速を離しても左右はそのまま", Input.is_action_pressed("move_left") and not Input.is_action_pressed("accelerate"))
+	pad.hide()
+	await _frames_pass(3)
+	_expect("タッチ: 隠れると押しっぱなしにならない", Input.get_axis("move_left", "move_right") == 0.0)
+	layer.queue_free()
+
+
 func _checks() -> void:
 	var b := game.ball
+	_check_font()
+	await _check_touch()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	game._load_progress()
 	game.to_title()

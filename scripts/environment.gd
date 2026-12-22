@@ -3,6 +3,8 @@ extends Node3D
 ## 空・太陽・霧・トーンマッピング
 
 const SUN_HEADING := Vector2(0.62, 0.42) # ゲーム内の太陽の方位 (x, z)。右後ろから照らす
+## sky_4k.hdr の太陽の向き (_find_sun の結果)。WebGL では圧縮した空を読み戻せない
+const SKY_SUN := Vector3(0.37652, 0.74095, -0.55608)
 
 var probe: ReflectionProbe
 var _sky: ShaderMaterial
@@ -13,7 +15,7 @@ var _sun := Vector3.UP
 
 func build() -> void:
 	var tex: Texture2D = load("res://assets/sky/sky_4k.hdr")
-	var sun := _find_sun(tex.get_image())
+	var sun := SKY_SUN if Quality.is_web() else _find_sun(tex.get_image())
 	var h := SUN_HEADING.normalized() * Vector2(sun.x, sun.z).length()
 	var want := Vector3(h.x, sun.y, h.y)
 	# 写真の太陽がこの方位に来るよう空を回す
@@ -26,7 +28,7 @@ func build() -> void:
 	_sky = mat
 	var sky := Sky.new()
 	sky.sky_material = mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.radiance_size = Sky.RADIANCE_SIZE_128 if Quality.is_phone() else Sky.RADIANCE_SIZE_256
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	var env := Environment.new()
 	_env = env
@@ -36,10 +38,10 @@ func build() -> void:
 	env.ambient_light_sky_contribution = 1.0
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.1
-	env.ssao_enabled = true
+	env.ssao_enabled = not Quality.is_phone()
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 1.8
-	env.glow_enabled = true
+	env.glow_enabled = not Quality.is_phone()
 	env.glow_intensity = 0.35
 	env.glow_bloom = 0.02
 	env.glow_hdr_threshold = 1.3
@@ -47,7 +49,7 @@ func build() -> void:
 	env.fog_light_energy = 0.9
 	env.fog_sun_scatter = 0.1
 	env.fog_aerial_perspective = 0.35
-	env.adjustment_enabled = true
+	env.adjustment_enabled = not Quality.is_web() # WebGL では色が濃くなりすぎる
 	env.adjustment_saturation = 1.18
 	env.adjustment_contrast = 1.06
 	var we := WorldEnvironment.new()
@@ -59,9 +61,9 @@ func build() -> void:
 	_sun = want
 	light.light_angular_distance = 0.5
 	light.shadow_enabled = true
-	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	light.directional_shadow_max_distance = 125.0
-	light.directional_shadow_split_1 = 0.07
+	light.directional_shadow_mode = Quality.pick(DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_ORTHOGONAL)
+	light.directional_shadow_max_distance = Quality.pick(125.0, 90.0, 45.0)
+	light.directional_shadow_split_1 = Quality.pick(0.07, 0.2, 0.2)
 	light.directional_shadow_split_2 = 0.19
 	light.directional_shadow_split_3 = 0.45
 	light.directional_shadow_blend_splits = true

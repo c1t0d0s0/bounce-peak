@@ -30,7 +30,7 @@ const JUMP_LENGTH := 150.0
 
 
 static func title(n: int) -> String:
-	return "ステージ %d　%s" % [n, SPECS[n - 1].name]
+	return Texts.t("ステージ %d　%s") % [n, Texts.t(SPECS[n - 1].name)]
 
 
 ## 1..10 を 0..1 の難しさに直す

@@ -9,7 +9,7 @@ SRC=https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans
 mkdir -p assets/fonts
 curl -fsSL --retry 3 -o "$tmp/font.otf" "$SRC/SubsetOTF/JP/NotoSansJP-Bold.otf"
 curl -fsSL --retry 3 -o assets/fonts/OFL.txt "$SRC/LICENSE"
-cat scripts/hud.gd scripts/game.gd scripts/stages.gd scripts/touch_controls.gd > "$tmp/chars.txt"
+cat scripts/hud.gd scripts/game.gd scripts/stages.gd scripts/touch_controls.gd scripts/texts.gd > "$tmp/chars.txt"
 uv tool run --from fonttools pyftsubset "$tmp/font.otf" --text-file="$tmp/chars.txt" --unicodes=U+0020-007E \
   --output-file=assets/fonts/NotoSansJP-Bold-subset.otf
 ls -l assets/fonts/NotoSansJP-Bold-subset.otf

@@ -147,7 +147,7 @@ func _draw() -> void:
 		var p := center(i)
 		var r: float = BUTTONS[i][5]
 		_disc(p, r, COLOR_ON if _fingers.values().has(i) else COLOR)
-		var text: String = BUTTONS[i][1]
+		var text := Texts.t(BUTTONS[i][1])
 		var fs := 28 if r > 60.0 else 22
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var y := p.y + (font.get_ascent(fs) - font.get_descent(fs)) * 0.5

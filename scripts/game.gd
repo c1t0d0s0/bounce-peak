@@ -310,7 +310,7 @@ func _watch_sections(d: float) -> void:
 		if _lift < 0.0 and d > lip and d < lip + 6.0 and not ball.grounded:
 			_lift = lip
 		elif _lift == lip and ball.grounded and d > lip + 6.0:
-			hud.toast("飛距離 %.0f m!" % (d - lip))
+			hud.toast(Texts.t("飛距離 %.0f m!") % (d - lip))
 			_lift = -1.0
 
 

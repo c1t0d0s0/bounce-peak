@@ -340,12 +340,40 @@ func _check_font() -> void:
 	var font: FontFile = load("res://assets/fonts/NotoSansJP-Bold-subset.otf")
 	var comment := RegEx.create_from_string("#.*")
 	var missing := {}
-	for f: String in ["hud", "game", "stages", "touch_controls"]:
+	for f: String in ["hud", "game", "stages", "touch_controls", "texts"]:
 		var text := comment.sub(FileAccess.get_file_as_string("res://scripts/%s.gd" % f), "", true)
 		for i in text.length():
 			if text.unicode_at(i) >= 32 and not font.has_char(text.unicode_at(i)):
 				missing[text[i]] = true
 	_expect("Web 用フォントに全文字がある %s" % "".join(missing.keys()), missing.is_empty())
+
+
+## 画面に出す日本語がすべて英訳表にあり、%d などの書式も同じか
+func _check_texts() -> void:
+	var comment := RegEx.create_from_string("#.*")
+	var literal := RegEx.create_from_string("\"((?:[^\"\\\\]|\\\\.)*)\"")
+	var kana := RegEx.create_from_string("[\\x{3000}-\\x{9fff}]")
+	var spec := RegEx.create_from_string("%[0-9.]*[a-z]")
+	var specs := func(s: String) -> Array: return spec.search_all(s).map(func(m: RegExMatch) -> String: return m.get_string())
+	var used := {}
+	for f: String in ["hud", "game", "stages", "touch_controls"]:
+		for line in FileAccess.get_file_as_string("res://scripts/%s.gd" % f).split("\n"):
+			if line.contains("push_warning"):
+				continue
+			for m in literal.search_all(comment.sub(line, "", true)):
+				if kana.search(m.get_string(1)):
+					used[m.get_string(1).c_unescape()] = true
+	var missing := used.keys().filter(func(s: String) -> bool: return not Texts.EN.has(s))
+	var stale := Texts.EN.keys().filter(func(s: String) -> bool: return not used.has(s))
+	var wrong := Texts.EN.keys().filter(func(s: String) -> bool: return specs.call(s) != specs.call(Texts.EN[s]))
+	_expect("英訳がそろっている (%d 件, 不足 %s, 余り %s, 書式違い %s)" % [used.size(), missing, stale, wrong], used.size() > 40 and missing.is_empty() and stale.is_empty() and wrong.is_empty())
+	var before := Texts.japanese
+	Texts.japanese = true
+	var ja := Stages.title(4)
+	Texts.japanese = false
+	var en := Stages.title(4)
+	Texts.japanese = before
+	_expect("言語で表示が変わる (%s / %s)" % [ja, en], ja == "ステージ 4　雪の峠" and en == "Stage 4: Snowy Pass")
 
 
 func _touch(finger: int, p: Vector2, pressed: bool) -> void:
@@ -405,6 +433,7 @@ func _check_touch() -> void:
 func _checks() -> void:
 	var b := game.ball
 	_check_font()
+	_check_texts()
 	await _check_touch()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	game._load_progress()

@@ -178,7 +178,7 @@ func _offsets(c: Control, l: float, t: float, r: float, b: float) -> void:
 
 func _label(parent: Control, text: String, size: int) -> Label:
 	var l := Label.new()
-	l.text = text
+	l.text = Texts.t(text)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_theme_font_size_override("font_size", size)
@@ -193,7 +193,7 @@ func _label(parent: Control, text: String, size: int) -> Label:
 
 func _button(parent: Control, text: String, cb: Callable) -> Button:
 	var b := Button.new()
-	b.text = text
+	b.text = Texts.t(text)
 	b.custom_minimum_size = Vector2(340, 80) if Quality.is_phone() else Vector2(300, 52)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for s: Array in [["normal", Color(0.07, 0.10, 0.13, 0.72)], ["hover", Color(0.15, 0.22, 0.28, 0.85)], ["pressed", Color(0.04, 0.06, 0.08, 0.9)], ["disabled", Color(0.07, 0.10, 0.13, 0.35)]]:
@@ -250,15 +250,15 @@ var _best_times := {}
 
 func _describe(n: int) -> void:
 	if _stage_buttons[n - 1].disabled:
-		_title_info.text = "ステージ %d　前のステージをクリアすると遊べます" % n
+		_title_info.text = Texts.t("ステージ %d　前のステージをクリアすると遊べます") % n
 	else:
-		_title_info.text = "%s　　ベスト %s" % [Stages.title(n), fmt(_best_times.get(n, 0.0))]
+		_title_info.text = Texts.t("%s　　ベスト %s") % [Stages.title(n), fmt(_best_times.get(n, 0.0))]
 
 
 func show_loading(stage_title: String) -> void:
 	for c: Control in [_play, _title, _pause, _result]:
 		c.hide()
-	_loading_label.text = stage_title + "\n\n山を作っています…"
+	_loading_label.text = stage_title + Texts.t("\n\n山を作っています…")
 	_loading.show()
 
 
@@ -287,7 +287,7 @@ func show_play(stage: int, best: float) -> void:
 	_result.hide()
 	_center.text = ""
 	_toast.modulate.a = 0.0
-	_best.text = "ベスト  " + fmt(best)
+	_best.text = Texts.t("ベスト  ") + fmt(best)
 	_stage_name.text = Stages.title(stage)
 	_play.show()
 
@@ -310,10 +310,10 @@ func show_result(stage: int, time: float, best: float, record: bool, hits: int, 
 	_result_time.text = fmt(time)
 	_result_title.text = Stages.title(stage)
 	_next.visible = stage < Stages.COUNT
-	var head := "ベストタイム更新!" if record else "ベストタイム  " + fmt(best)
+	var head := Texts.t("ベストタイム更新!") if record else Texts.t("ベストタイム  ") + fmt(best)
 	if stage == Stages.COUNT:
-		head = "全ステージクリア! おめでとう!\n" + head
-	_result_info.text = head + "\n衝突 %d回　　やり直し %d回" % [hits, falls]
+		head = Texts.t("全ステージクリア! おめでとう!\n") + head
+	_result_info.text = head + Texts.t("\n衝突 %d回　　やり直し %d回") % [hits, falls]
 	_open(_result)
 
 
@@ -321,7 +321,7 @@ func update_play(time: float, speed: float, d: float) -> void:
 	_time.text = "0:00.00" if time <= 0.0 else fmt(time)
 	_speed.text = "%d km/h" % roundi(speed * 3.6)
 	_bar.value = clampf((d - Course.START) / (Course.goal - Course.START) * 100.0, 0.0, 100.0)
-	_dist.text = "ゴールまで %d m" % maxi(ceili(Course.goal - d), 0)
+	_dist.text = Texts.t("ゴールまで %d m") % maxi(ceili(Course.goal - d), 0)
 
 
 func big(text: String, hold: float) -> void:
@@ -335,7 +335,7 @@ func big(text: String, hold: float) -> void:
 
 
 func toast(text: String) -> void:
-	_toast.text = text
+	_toast.text = Texts.t(text)
 	_toast.modulate.a = 1.0
 	if _toast_tween:
 		_toast_tween.kill()
